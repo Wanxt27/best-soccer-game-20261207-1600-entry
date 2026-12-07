@@ -3,10 +3,10 @@
 // /output/dossier.json with buildDossier from vendor/makefun-game.ts.
 // Node 22, standard library only. Run twice: both runs write the same bytes.
 
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildDossier } from './vendor/makefun-game.ts';
+import { buildDossier, DOSSIER_SCHEMA } from './vendor/makefun-game.ts';
 
 const REPO_ROOT = dirname(fileURLToPath(import.meta.url));
 const OUT = process.env.MAKEFUN_OUTPUT_DIR || '/output';
@@ -27,6 +27,18 @@ function copyTree(src: string, dest: string): void {
   cpSync(src, dest, { recursive: true });
 }
 
+function verifyOutput(out: string): void {
+  // Fail loudly instead of handing in a broken output: the game must be
+  // there and the dossier must be the schema buildDossier promises.
+  const index = join(out, 'game', 'index.html');
+  if (!existsSync(index)) throw new Error(`output is missing game/index.html (${index})`);
+  const dossierPath = join(out, 'dossier.json');
+  const dossier = JSON.parse(readFileSync(dossierPath, 'utf8')) as { schema?: unknown };
+  if (dossier.schema !== DOSSIER_SCHEMA) {
+    throw new Error(`dossier.json schema is ${String(dossier.schema)}, expected ${DOSSIER_SCHEMA}`);
+  }
+}
+
 function main(): void {
   cleanOutputDir(OUT);
   copyTree(join(REPO_ROOT, 'game'), join(OUT, 'game'));
@@ -38,6 +50,7 @@ function main(): void {
     game_max_bytes: 50331648,
   });
   writeFileSync(join(OUT, 'dossier.json'), dossier);
+  verifyOutput(OUT);
 }
 
 main();
